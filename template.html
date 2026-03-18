@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Reading Cosmos</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'SF Mono', 'JetBrains Mono', 'Fira Code', monospace;
+  overflow: hidden;
+  height: 100vh;
+  transition: background 0.6s ease, color 0.6s ease;
+}
+
+/* Theme variables — light mode is default */
+:root {
+  --bg: #f2e8dc;
+  --bg-graph: #f2e8dc;
+  --text: #2a1f14;
+  --text-dim: rgba(42,31,20,0.5);
+  --text-dimmer: rgba(42,31,20,0.35);
+  --text-dimmest: rgba(42,31,20,0.2);
+  --feed-bg: rgba(242,232,220,0.97);
+  --feed-border: rgba(42,31,20,0.08);
+  --feed-hover: rgba(42,31,20,0.04);
+  --feed-highlight: rgba(180,100,40,0.08);
+  --accent: #b46428;
+  --control-bg: linear-gradient(transparent, rgba(242,232,220,0.97) 30%);
+  --title-bg: linear-gradient(rgba(242,232,220,0.9), transparent);
+  --btn-border: rgba(42,31,20,0.2);
+  --btn-text: #2a1f14;
+  --slider-track: rgba(42,31,20,0.12);
+  --tooltip-bg: rgba(242,232,220,0.95);
+  --tooltip-border: rgba(42,31,20,0.12);
+  --scrollbar: rgba(42,31,20,0.1);
+}
+
+body.dark {
+  --bg: #0a0a0f;
+  --bg-graph: #0a0a0f;
+  --text: #e0ddd5;
+  --text-dim: rgba(255,255,255,0.35);
+  --text-dimmer: rgba(255,255,255,0.25);
+  --text-dimmest: rgba(255,255,255,0.15);
+  --feed-bg: rgba(12,12,18,0.95);
+  --feed-border: rgba(255,255,255,0.06);
+  --feed-hover: rgba(255,255,255,0.03);
+  --feed-highlight: rgba(240,198,116,0.06);
+  --accent: #f0c674;
+  --control-bg: linear-gradient(transparent, rgba(10,10,15,0.95) 30%);
+  --title-bg: linear-gradient(rgba(10,10,15,0.85), transparent);
+  --btn-border: rgba(255,255,255,0.2);
+  --btn-text: #e0ddd5;
+  --slider-track: rgba(255,255,255,0.1);
+  --tooltip-bg: rgba(20,20,30,0.9);
+  --tooltip-border: rgba(255,255,255,0.1);
+  --scrollbar: rgba(255,255,255,0.1);
+}
+
+#graph-container { position: absolute; top: 0; left: 0; right: 340px; bottom: 0; }
+
+/* Live feed panel */
+#feed {
+  position: fixed;
+  top: 0;
+  right: 0;
+  width: 340px;
+  height: 100vh;
+  background: var(--feed-bg);
+  border-left: 1px solid var(--feed-border);
+  display: flex;
+  flex-direction: column;
+  z-index: 20;
+  transition: background 0.6s ease, border-color 0.6s ease;
+}
+
+#feed-header {
+  padding: 20px 20px 12px;
+  border-bottom: 1px solid var(--feed-border);
+}
+#feed-header h2 {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+#feed-date {
+  font-size: 22px;
+  color: var(--accent);
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+#feed-stats {
+  font-size: 10px;
+  color: var(--text-dimmer);
+  margin-top: 6px;
+  display: flex;
+  gap: 16px;
+}
+#feed-stats span { color: var(--text-dim); }
+
+#feed-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 0;
+}
+#feed-list::-webkit-scrollbar { width: 4px; }
+#feed-list::-webkit-scrollbar-track { background: transparent; }
+#feed-list::-webkit-scrollbar-thumb { background: var(--scrollbar); border-radius: 2px; }
+
+.feed-item {
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--feed-border);
+  animation: feedIn 0.4s ease-out;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.feed-item:hover { background: var(--feed-hover); }
+.feed-item.highlight { background: var(--feed-highlight); }
+
+@keyframes feedIn {
+  from { opacity: 0; transform: translateX(20px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+.feed-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  display: inline-block;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+.feed-title {
+  font-size: 12px;
+  color: var(--text);
+  opacity: 0.8;
+  line-height: 1.4;
+}
+.feed-meta {
+  font-size: 10px;
+  color: var(--text-dimmer);
+  margin-top: 3px;
+}
+.feed-connection {
+  font-size: 10px;
+  color: var(--accent);
+  opacity: 0.7;
+  margin-top: 3px;
+  font-style: italic;
+}
+
+/* Controls overlay */
+#controls {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 340px;
+  z-index: 10;
+  background: var(--control-bg);
+  padding: 50px 40px 24px;
+  transition: background 0.6s ease;
+}
+
+#timeline-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  max-width: 700px;
+  margin: 0 auto;
+}
+
+#timeline {
+  flex: 1;
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  background: var(--slider-track);
+  border-radius: 2px;
+  outline: none;
+  cursor: pointer;
+}
+#timeline::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--accent);
+  cursor: pointer;
+  box-shadow: 0 0 12px rgba(240,198,116,0.5);
+}
+
+#play-btn, #speed-btn {
+  background: none;
+  border: 1px solid var(--btn-border);
+  color: var(--btn-text);
+  padding: 6px 14px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 13px;
+  transition: all 0.2s;
+}
+#play-btn:hover, #speed-btn:hover { border-color: var(--accent); color: var(--accent); }
+#speed-btn { font-size: 11px; padding: 4px 10px; opacity: 0.6; }
+
+#bottom-stats {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 8px;
+  font-size: 10px;
+  color: var(--text-dimmer);
+}
+
+#edge-toggles {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+  justify-content: center;
+}
+.edge-toggle {
+  font-size: 9px;
+  padding: 2px 8px;
+  border-radius: 3px;
+  border: 1px solid var(--text-dimmest);
+  background: none;
+  color: var(--text-dim);
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.2s;
+}
+.edge-toggle.active { border-color: var(--text-dim); color: var(--text); background: var(--feed-hover); }
+
+/* Title */
+#title-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 340px;
+  z-index: 10;
+  padding: 20px 30px;
+  background: var(--title-bg);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  transition: background 0.6s ease;
+}
+#title-bar h1 {
+  font-size: 16px;
+  font-weight: 400;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+#title-bar .sub {
+  font-size: 10px;
+  color: var(--text-dimmer);
+  margin-top: 3px;
+}
+#legend {
+  display: flex;
+  gap: 14px;
+  font-size: 10px;
+  color: var(--text-dim);
+  align-items: center;
+}
+#legend .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  margin-right: 4px;
+}
+
+/* Theme toggle */
+#theme-toggle {
+  position: fixed;
+  top: 20px;
+  left: 30px;
+  z-index: 30;
+  background: none;
+  border: 1px solid var(--btn-border);
+  color: var(--btn-text);
+  padding: 5px 12px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  transition: all 0.3s ease;
+  opacity: 0.6;
+}
+#theme-toggle:hover { opacity: 1; border-color: var(--accent); color: var(--accent); }
+
+/* Node tooltip on hover */
+.node-tooltip {
+  background: var(--tooltip-bg) !important;
+  border: 1px solid var(--tooltip-border) !important;
+  border-radius: 6px !important;
+  padding: 8px 12px !important;
+  font-family: 'SF Mono', monospace !important;
+  font-size: 11px !important;
+  color: var(--text) !important;
+  max-width: 250px !important;
+  backdrop-filter: blur(10px);
+}
+</style>
+</head>
+<body>
+
+<button id="theme-toggle">Dark</button>
+
+<div id="graph-container"></div>
+
+<div id="feed">
+  <div id="feed-header">
+    <h2>Reading Timeline</h2>
+    <div id="feed-date">2026</div>
+    <div id="feed-stats">
+      <div>Sources: <span id="stat-nodes">0</span></div>
+      <div>Links: <span id="stat-edges">0</span></div>
+      <div>Highlights: <span id="stat-highlights">0</span></div>
+    </div>
+  </div>
+  <div id="feed-list"></div>
+</div>
+
+<div id="title-bar">
+  <div style="margin-left: 70px;">
+    <h1>Reading Cosmos</h1>
+    <div class="sub">8 years of highlights, connected by meaning</div>
+  </div>
+  <div id="legend">
+    <div><span class="dot" style="background:#7eb8da"></span>Articles</div>
+    <div><span class="dot" style="background:#c97b84"></span>Books</div>
+    <div><span class="dot" style="background:#a8d5a2"></span>Tweets</div>
+  </div>
+</div>
+
+<div id="controls">
+  <div id="timeline-wrapper">
+    <button id="play-btn">&#9654; Play</button>
+    <input type="range" id="timeline" min="0" max="1000" value="1000">
+    <button id="speed-btn">1x</button>
+  </div>
+  <div id="edge-toggles">
+    <button class="edge-toggle active" data-type="semantic">Semantic</button>
+    <button class="edge-toggle active" data-type="author">Author</button>
+    <button class="edge-toggle active" data-type="tag">Tag</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://unpkg.com/3d-force-graph@1"></script>
+<script>
+const GRAPH_DATA = __GRAPH_DATA__;
+
+// Theme state — light is default
+let isDark = false;
+
+// Parse dates
+const nodes = GRAPH_DATA.nodes.map(n => ({
+  ...n,
+  _date: new Date(n.first_highlight),
+  _visible: true
+}));
+
+const edges = GRAPH_DATA.edges.map(e => ({ ...e, _visible: true }));
+
+const nodesByDate = [...nodes].sort((a, b) => a._date - b._date);
+
+const allDates = nodes.map(n => n._date.getTime());
+const minDate = Math.min(...allDates);
+const maxDate = Math.max(...allDates);
+
+const COLORS_DARK = {
+  articles: '#7eb8da',
+  books: '#c97b84',
+  tweets: '#a8d5a2',
+  default: '#888'
+};
+
+const COLORS_LIGHT = {
+  articles: '#3a7ca5',
+  books: '#a8445a',
+  tweets: '#4a8a42',
+  default: '#666'
+};
+
+let COLORS = COLORS_LIGHT;
+
+const EDGE_COLORS_DARK = {
+  semantic: 'rgba(200,180,150,0.35)',
+  author: 'rgba(200,180,150,0.25)',
+  tag: 'rgba(200,180,150,0.25)'
+};
+
+const EDGE_COLORS_LIGHT = {
+  semantic: 'rgba(60,45,30,0.4)',
+  author: 'rgba(60,45,30,0.3)',
+  tag: 'rgba(60,45,30,0.3)'
+};
+
+let EDGE_COLORS = EDGE_COLORS_LIGHT;
+
+const edgeTypeVisible = { semantic: true, author: true, tag: true };
+
+const nodeById = {};
+nodes.forEach(n => { nodeById[n.id] = n; });
+
+const adjacency = {};
+edges.forEach(e => {
+  if (!adjacency[e.source]) adjacency[e.source] = [];
+  if (!adjacency[e.target]) adjacency[e.target] = [];
+  adjacency[e.source].push(e);
+  adjacency[e.target].push(e);
+});
+
+let currentMaxDate = maxDate;
+let selectedNode = null;
+let hoverNode = null;
+let lastFeedCount = 0;
+
+// Build neighbor map for hover isolation
+const neighborMap = {};
+function rebuildNeighbors() {
+  Object.keys(neighborMap).forEach(k => delete neighborMap[k]);
+  edges.forEach(e => {
+    const s = typeof e.source === 'object' ? e.source.id : e.source;
+    const t = typeof e.target === 'object' ? e.target.id : e.target;
+    if (!neighborMap[s]) neighborMap[s] = new Set();
+    if (!neighborMap[t]) neighborMap[t] = new Set();
+    neighborMap[s].add(t);
+    neighborMap[t].add(s);
+  });
+}
+rebuildNeighbors();
+
+function isConnected(nodeId) {
+  if (!hoverNode) return true;
+  if (nodeId === hoverNode.id) return true;
+  return neighborMap[hoverNode.id] && neighborMap[hoverNode.id].has(nodeId);
+}
+
+// ---- GRAPH ----
+const graphContainer = document.getElementById('graph-container');
+const Graph = ForceGraph3D()
+  (graphContainer)
+  .width(graphContainer.offsetWidth)
+  .height(graphContainer.offsetHeight)
+  .graphData({ nodes: [], links: [] })
+  .backgroundColor('#f2e8dc')
+  .showNavInfo(false)
+  .nodeLabel(n => `<div class="node-tooltip"><b>${n.title}</b><br><span style="opacity:0.5">${n.author || ''} · ${n.num_highlights} highlights</span></div>`)
+  .nodeVal(n => {
+    if (!n._visible) return 0;
+    return Math.pow(n.num_highlights, 0.6) * 1.5 + 3;
+  })
+  .nodeColor(n => {
+    if (!n._visible) return 'transparent';
+    return COLORS[n.category] || COLORS.default;
+  })
+  .nodeOpacity(0.85)
+  .nodeResolution(12)
+  .nodeThreeObject(n => {
+    if (!n._visible) return undefined;
+    const size = Math.pow(n.num_highlights, 0.6) * 1.2 + 2;
+    const color = COLORS[n.category] || COLORS.default;
+    const isHovered = hoverNode && n.id === hoverNode.id;
+    const connected = isConnected(n.id);
+    const dimmed = hoverNode && !connected;
+
+    const group = new THREE.Group();
+
+    // Core sphere
+    const geo = new THREE.SphereGeometry(size, 12, 12);
+    const opacity = dimmed ? 0.08 : 0.85;
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity });
+    group.add(new THREE.Mesh(geo, mat));
+
+    // Glow — bigger when hovered, dimmed when not connected
+    if (!dimmed) {
+      const glowSize = isHovered ? size * 3 : size * 1.8;
+      const glowOpacity = isHovered ? 0.15 : 0.06;
+      const glowGeo = new THREE.SphereGeometry(glowSize, 8, 8);
+      const glowMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: glowOpacity });
+      group.add(new THREE.Mesh(glowGeo, glowMat));
+    }
+
+    return group;
+  })
+  .linkColor(e => {
+    if (!e._visible || !edgeTypeVisible[e.type]) return 'transparent';
+    // Dim links not connected to hovered node
+    if (hoverNode) {
+      const s = typeof e.source === 'object' ? e.source.id : e.source;
+      const t = typeof e.target === 'object' ? e.target.id : e.target;
+      if (s !== hoverNode.id && t !== hoverNode.id) {
+        return isDark ? 'rgba(255,255,255,0.02)' : 'rgba(60,45,30,0.04)';
+      }
+      // Connected to hovered — make brighter
+      return isDark ? 'rgba(200,180,150,0.6)' : 'rgba(60,45,30,0.6)';
+    }
+    return EDGE_COLORS[e.type] || 'rgba(255,255,255,0.1)';
+  })
+  .linkOpacity(1)
+  .linkWidth(e => {
+    if (!e._visible || !edgeTypeVisible[e.type]) return 0;
+    // Thicker for hovered connections
+    if (hoverNode) {
+      const s = typeof e.source === 'object' ? e.source.id : e.source;
+      const t = typeof e.target === 'object' ? e.target.id : e.target;
+      if (s === hoverNode.id || t === hoverNode.id) return 2;
+      return 0.1;
+    }
+    if (e.type === 'semantic') return Math.max(1, (e.weight || 0.2) * 5);
+    if (e.type === 'author') return 1.2;
+    return 1;
+  })
+  // Flowing particles on semantic links — makes it feel alive
+  .linkDirectionalParticles(e => {
+    if (!e._visible || !edgeTypeVisible[e.type]) return 0;
+    if (e.type === 'semantic' && (e.weight || 0) > 0.2) return 1;
+    return 0;
+  })
+  .linkDirectionalParticleWidth(1.2)
+  .linkDirectionalParticleSpeed(0.004)
+  .linkDirectionalParticleColor(() => isDark ? 'rgba(200,180,150,0.6)' : 'rgba(120,80,40,0.5)')
+  .onNodeHover(node => {
+    graphContainer.style.cursor = node ? 'pointer' : 'default';
+    const prev = hoverNode;
+    hoverNode = node || null;
+    // Update node opacities directly for performance (no full rebuild)
+    Graph.graphData().nodes.forEach(n => {
+      if (!n.__threeObj) return;
+      const connected = isConnected(n.id);
+      const dimmed = hoverNode && !connected;
+      const isHov = hoverNode && n.id === hoverNode.id;
+      n.__threeObj.children.forEach((child, i) => {
+        if (i === 0) child.material.opacity = dimmed ? 0.08 : 0.85;
+        else child.material.opacity = isHov ? 0.15 : (dimmed ? 0 : 0.06);
+      });
+    });
+    // Update link appearance
+    Graph.linkColor(Graph.linkColor());
+    Graph.linkWidth(Graph.linkWidth());
+  })
+  .onNodeClick(node => {
+    if (selectedNode && selectedNode.id === node.id) {
+      selectedNode = null;
+    } else {
+      selectedNode = node;
+      // Smooth zoom to node
+      Graph.cameraPosition(
+        { x: node.x + 60, y: node.y + 20, z: node.z + 60 },
+        { x: node.x, y: node.y, z: node.z },
+        800
+      );
+      const feedItem = document.querySelector(`.feed-item[data-id="${node.id}"]`);
+      if (feedItem) {
+        feedItem.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        feedItem.classList.add('highlight');
+        setTimeout(() => feedItem.classList.remove('highlight'), 2000);
+      }
+    }
+  })
+  .onBackgroundClick(() => { selectedNode = null; hoverNode = null; })
+  .d3AlphaDecay(0.02)
+  .d3VelocityDecay(0.35)
+  .warmupTicks(80)
+  .cooldownTime(5000);
+
+// Force tuning (inspired by Readwise's approach)
+Graph.d3Force('charge').strength(-40).distanceMax(400);
+Graph.d3Force('link').distance(e => {
+  if (e.type === 'author') return 25;
+  if (e.type === 'semantic') return 100;
+  return 50;
+}).strength(e => {
+  if (e.type === 'semantic') return 0.3;
+  return 0.03;
+});
+
+// Keep default center force for compactness
+
+// ---- NODE LABELS (flash on appear) ----
+const activeLabels = []; // {sprite, startTime, node}
+
+function createTextSprite(text, color) {
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  canvas.width = 512;
+  canvas.height = 64;
+  ctx.font = '24px SF Mono, JetBrains Mono, monospace';
+  ctx.fillStyle = color || '#2a1f14';
+  ctx.textAlign = 'center';
+  ctx.fillText(text.substring(0, 40), 256, 40);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 1, depthTest: false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(40, 5, 1);
+  return sprite;
+}
+
+function flashNodeLabel(node) {
+  const graphNode = Graph.graphData().nodes.find(gn => gn.id === node.id);
+  if (!graphNode) return;
+  const color = isDark ? '#e0ddd5' : '#2a1f14';
+  const sprite = createTextSprite(node.title, color);
+  sprite.position.set(graphNode.x || 0, (graphNode.y || 0) + 12, graphNode.z || 0);
+  Graph.scene().add(sprite);
+  activeLabels.push({ sprite, startTime: Date.now(), node: graphNode });
+}
+
+// Animate labels: fade out over 3 seconds then remove
+function animateLabels() {
+  requestAnimationFrame(animateLabels);
+  const now = Date.now();
+  for (let i = activeLabels.length - 1; i >= 0; i--) {
+    const label = activeLabels[i];
+    const elapsed = now - label.startTime;
+    const duration = 3000;
+    if (elapsed > duration) {
+      Graph.scene().remove(label.sprite);
+      label.sprite.material.map.dispose();
+      label.sprite.material.dispose();
+      activeLabels.splice(i, 1);
+    } else {
+      // Fade out and drift up
+      const t = elapsed / duration;
+      label.sprite.material.opacity = 1 - t * t; // ease out
+      label.sprite.position.y = (label.node.y || 0) + 12 + t * 8;
+      // Track node position
+      label.sprite.position.x = label.node.x || 0;
+      label.sprite.position.z = label.node.z || 0;
+    }
+  }
+}
+animateLabels();
+
+// ---- FEED ----
+const feedList = document.getElementById('feed-list');
+
+function buildFeed(maxDate) {
+  const visible = nodesByDate.filter(n => n._date.getTime() <= maxDate);
+  
+  if (visible.length > lastFeedCount) {
+    const newItems = visible.slice(lastFeedCount);
+    // Flash labels for new nodes (limit to avoid spam)
+    if (playing && newItems.length <= 5) {
+      newItems.forEach(n => flashNodeLabel(n));
+    }
+    newItems.forEach(n => {
+      const div = document.createElement('div');
+      div.className = 'feed-item';
+      div.dataset.id = n.id;
+      
+      const color = COLORS[n.category] || COLORS.default;
+      const dateStr = n._date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+      
+      const conns = (adjacency[n.id] || [])
+        .filter(e => e.type === 'semantic' && (e.weight || 0) > 0.18)
+        .map(e => {
+          const otherId = e.source === n.id ? e.target : e.source;
+          const other = nodeById[otherId];
+          if (!other || other._date > n._date) return null;
+          return { title: other.title, weight: e.weight };
+        })
+        .filter(Boolean)
+        .sort((a, b) => b.weight - a.weight)
+        .slice(0, 1);
+      
+      let connHtml = '';
+      if (conns.length > 0) {
+        connHtml = `<div class="feed-connection">\u2194 "${conns[0].title.substring(0, 40)}${conns[0].title.length > 40 ? '...' : ''}" (${Math.round(conns[0].weight * 100)}%)</div>`;
+      }
+      
+      div.innerHTML = `
+        <div class="feed-title"><span class="feed-dot" style="background:${color}"></span>${n.title.substring(0, 55)}${n.title.length > 55 ? '...' : ''}</div>
+        <div class="feed-meta">${n.author || 'Unknown'} · ${dateStr} · ${n.num_highlights} hl</div>
+        ${connHtml}
+      `;
+      
+      div.onclick = () => {
+        selectedNode = n;
+        const nodeObj = Graph.graphData().nodes.find(gn => gn.id === n.id);
+        if (nodeObj) {
+          Graph.cameraPosition(
+            { x: nodeObj.x + 80, y: nodeObj.y + 30, z: nodeObj.z + 80 },
+            { x: nodeObj.x, y: nodeObj.y, z: nodeObj.z },
+            1000
+          );
+        }
+      };
+      
+      feedList.prepend(div);
+    });
+    lastFeedCount = visible.length;
+  } else if (visible.length < lastFeedCount) {
+    feedList.innerHTML = '';
+    lastFeedCount = 0;
+    buildFeed(maxDate);
+  }
+}
+
+// ---- TIMELINE ----
+const timeline = document.getElementById('timeline');
+const feedDate = document.getElementById('feed-date');
+
+function updateTimeline(value) {
+  const t = value / 1000;
+  currentMaxDate = minDate + t * (maxDate - minDate);
+  const d = new Date(currentMaxDate);
+  feedDate.textContent = d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+
+  const visibleNodeSet = new Set();
+  let totalHighlights = 0;
+  nodes.forEach(n => {
+    n._visible = n._date.getTime() <= currentMaxDate;
+    if (n._visible) {
+      visibleNodeSet.add(n.id);
+      totalHighlights += n.num_highlights;
+    }
+  });
+
+  edges.forEach(e => {
+    const srcId = typeof e.source === 'object' ? e.source.id : e.source;
+    const tgtId = typeof e.target === 'object' ? e.target.id : e.target;
+    e._visible = visibleNodeSet.has(srcId) && visibleNodeSet.has(tgtId);
+  });
+
+  let visibleEdges = edges.filter(e => e._visible && edgeTypeVisible[e.type]).length;
+
+  document.getElementById('stat-nodes').textContent = visibleNodeSet.size;
+  document.getElementById('stat-edges').textContent = visibleEdges;
+  document.getElementById('stat-highlights').textContent = totalHighlights;
+
+  const filteredNodes = nodes.filter(n => n._visible);
+  const filteredEdges = edges.filter(e => e._visible);
+  
+  Graph.graphData({
+    nodes: filteredNodes,
+    links: filteredEdges.map(e => ({
+      ...e,
+      source: typeof e.source === 'object' ? e.source.id : e.source,
+      target: typeof e.target === 'object' ? e.target.id : e.target
+    }))
+  });
+
+  rebuildNeighbors();
+  buildFeed(currentMaxDate);
+}
+
+timeline.addEventListener('input', (e) => {
+  updateTimeline(parseInt(e.target.value));
+});
+
+// ---- PLAYBACK ----
+let playing = false;
+let playInterval;
+let playSpeed = 2;
+const speeds = [1, 2, 4, 8];
+let speedIdx = 1;
+
+document.getElementById('play-btn').onclick = () => {
+  if (playing) {
+    playing = false;
+    clearInterval(playInterval);
+    document.getElementById('play-btn').innerHTML = '&#9654; Play';
+  } else {
+    playing = true;
+    document.getElementById('play-btn').innerHTML = '&#9646;&#9646; Pause';
+    if (parseInt(timeline.value) >= 990) {
+      timeline.value = 0;
+      lastFeedCount = 0;
+      feedList.innerHTML = '';
+    }
+    playInterval = setInterval(() => {
+      let v = parseInt(timeline.value) + playSpeed;
+      if (v > 1000) {
+        v = 1000;
+        playing = false;
+        clearInterval(playInterval);
+        document.getElementById('play-btn').innerHTML = '&#9654; Play';
+      }
+      timeline.value = v;
+      updateTimeline(v);
+    }, 80);
+  }
+};
+
+document.getElementById('speed-btn').onclick = () => {
+  speedIdx = (speedIdx + 1) % speeds.length;
+  playSpeed = speeds[speedIdx];
+  document.getElementById('speed-btn').textContent = `${playSpeed}x`;
+};
+
+// Edge toggles
+document.querySelectorAll('.edge-toggle').forEach(btn => {
+  btn.onclick = () => {
+    const type = btn.dataset.type;
+    edgeTypeVisible[type] = !edgeTypeVisible[type];
+    btn.classList.toggle('active');
+    Graph.linkColor(Graph.linkColor());
+    Graph.linkWidth(Graph.linkWidth());
+    let ve = edges.filter(e => e._visible && edgeTypeVisible[e.type]).length;
+    document.getElementById('stat-edges').textContent = ve;
+  };
+});
+
+// ---- THEME TOGGLE ----
+document.getElementById('theme-toggle').onclick = () => {
+  isDark = !isDark;
+  document.body.classList.toggle('dark', isDark);
+  document.getElementById('theme-toggle').textContent = isDark ? 'Light' : 'Dark';
+
+  COLORS = isDark ? COLORS_DARK : COLORS_LIGHT;
+  EDGE_COLORS = isDark ? EDGE_COLORS_DARK : EDGE_COLORS_LIGHT;
+
+  Graph.backgroundColor(isDark ? '#0a0a0f' : '#f2e8dc');
+
+  // Refresh node colors and objects
+  Graph.nodeThreeObject(Graph.nodeThreeObject());
+  Graph.nodeColor(Graph.nodeColor());
+  Graph.linkColor(Graph.linkColor());
+};
+
+// Init with everything visible
+updateTimeline(1000);
+
+// Camera
+setTimeout(() => {
+  Graph.cameraPosition({ x: 0, y: 0, z: 350 });
+}, 100);
+
+// Resize handler
+window.addEventListener('resize', () => {
+  Graph.width(graphContainer.offsetWidth).height(graphContainer.offsetHeight);
+});
+</script>
+</body>
+</html>
